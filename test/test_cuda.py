@@ -1437,10 +1437,17 @@ except RuntimeError as e:
         with ctx.Pool(1, initializer=self._mute_init) as pool:
             errors = pool.map(method, [arg])
             for e in errors:
-                if "device-side assert triggered" not in str(e):
-                    self.fail(e)
-                if e.error_code != 710:  # cudaErrorAssert == 710
-                    self.fail(e)
+                if torch.version.hip is None: # CUDA
+                    if "device-side assert triggered" not in str(e):
+                        self.fail(e)
+                    if e.error_code != 710:  # cudaErrorAssert == 710
+                        self.fail(e)
+                else:  # ROCm
+                    if "unspecified launch failure" not in str(e):
+                        self.fail(e)
+                    if e.error_code != 719:  # hipErrorLaunchFailure == 719
+                        self.fail(e)
+
 
     @staticmethod
     def _test_index_bounds_cuda(idx):
