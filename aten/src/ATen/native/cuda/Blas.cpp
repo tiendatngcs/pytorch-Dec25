@@ -319,6 +319,11 @@ bool launchGemmAndBiasCublasLt(
     return true;
   }
 
+  if (args.bias.has_value() && !args.bias_ld.has_value()) {
+    std::cout << "HERE!" << std::endl;
+    self_ptr = args.bias.value()->const_data_ptr<scalar_t>();
+  }
+
   return at::cuda::blas::gemm_and_bias<scalar_t, res_scalar_t>(
     args.transa == 't',
     args.transb == 't',
@@ -446,7 +451,7 @@ Tensor& addmm_out_cuda_impl(Tensor& result, const Tensor& self, const Tensor& ma
     );
   }
 
-  cublasCommonArgs args(mat1, mat2, result);
+  cublasCommonArgs args(mat1, mat2, result, self, beta);
   TORCH_INTERNAL_ASSERT_DEBUG_ONLY(!args.result->is_conj());
 
   // The Lt path
