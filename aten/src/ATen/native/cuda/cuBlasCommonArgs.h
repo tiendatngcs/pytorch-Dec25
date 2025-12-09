@@ -151,6 +151,40 @@ struct cublasCommonArgs {
       lda = lda * 2;
       ldb = ldb * 2;
     }
+
+    // Prepare bias if it is different from result
+    if (self.has_value() && !c.is_same(*self)) {
+      const bool can_use_bias_in_epilogue = (
+          transpose_result // required so that bias properly broadcasts in epilogue
+          && beta.toComplexDouble() == 1 // no scaling for bias in epilogue
+          && self->is_contiguous()
+          && (self->dim() == 1 || self->squeeze().dim() == 1)
+          && self.sizes().back() == m
+      );
+      if (can_use_bias_in_epilogue) {
+        bias = c10::MaybeOwned<Tensor>::borrowed(self);
+      } else {
+        if (self->dim() == 2) {
+          bias = [&]() -> c10::MaybeOwned<Tensor> {
+            if (self.is_non_overlapping_and_dense()) {
+              return c10::MaybeOwned<Tensor>::borrowed(self)
+            } else {
+            }
+            if (result->is_contiguous()) {
+              return self.is_contiguous()
+                ? c10::MaybeOwned<Tensor>::borrowed(self)
+                : c10::MaybeOwned<Tensor>::owned(self.clone(at::MemoryFormat::Contiguous));
+            } else {
+              // result must be col-major here
+              return self.mT().is_contiguous()
+                ?
+            }
+          }();
+        } else {
+          // Assuming 1D bias
+        }
+      }
+    }
   }
 
   // Matrix members
@@ -160,8 +194,8 @@ struct cublasCommonArgs {
   c10::MaybeOwned<Tensor> mata, matb, result;
 
   // Bias
-  std::optional<int64_t> bias_ld;
-  std::optional<c10::MaybeOwned<Tensor>> bias;
+  std::optional<int64_t> bias_ld = std::nullopt;
+  std::optional<c10::MaybeOwned<Tensor>> bias = std::nullopt;
 
   // Scale members
   void* scale_mata_ptr = nullptr;
