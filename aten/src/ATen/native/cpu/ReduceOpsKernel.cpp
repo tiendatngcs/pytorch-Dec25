@@ -184,6 +184,13 @@ inline void norm_two_reduce_step(Vectorized<float>& acc_fvec, Vectorized<BFloat1
   acc_fvec += data_fvec1 * data_fvec1;
 }
 
+template <>
+inline void norm_two_reduce_step(Vectorized<double>& acc_dvec, Vectorized<float>& data_fvec) {
+  auto result = convert<double, 2>(VectorizedN<float, 1>(data_fvec));
+  acc_dvec += result[0] * result[0];
+  acc_dvec += result[1] * result[1];
+}
+
 template <typename scalar_t, typename out_t=typename scalar_value_type<scalar_t>::type>
 void norm_kernel_cpu_impl(TensorIterator& iter, const double& val) {
   // This reduction accumulates results as the type `acc_t`.
@@ -228,7 +235,7 @@ void norm_kernel_tensor_iterator_impl(
     // then we go through the vectorised path.
     AT_DISPATCH_FLOATING_TYPES_AND(kBFloat16, iter.input_dtype(), "norm_cpu", [&] {
         // use float as accumulate type for BFloat16
-        using acc_t = at::opmath_type<scalar_t>;
+        using acc_t = at::acc_type<scalar_t, false>;
         binary_kernel_reduce_lastdim(iter, [](char* result_data_bytes, char* self_data_bytes, int64_t size) {
           scalar_t* result_data = (scalar_t*)result_data_bytes;
           scalar_t* self_data = (scalar_t*)self_data_bytes;
