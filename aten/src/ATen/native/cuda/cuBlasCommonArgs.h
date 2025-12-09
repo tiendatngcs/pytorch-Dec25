@@ -173,7 +173,7 @@ struct cublasCommonArgs {
           && (!beta.has_value() || beta->toComplexDouble() == 1.0) // no scaling for bias in epilogue
           && self->is_contiguous()
           && (self->dim() == 1 || self->squeeze().dim() == 1)
-          && self->sizes().back() == m
+          && self->sizes().back() == m // should match the rows, hence transpose_result is essential
       );
       if (can_use_bias_in_epilogue) {
         bias = c10::MaybeOwned<Tensor>::borrowed(*self);
