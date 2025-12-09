@@ -5,6 +5,7 @@ import copy
 import ctypes
 import errno
 import functools
+import glob
 import json
 import locale
 import logging
@@ -1300,6 +1301,27 @@ def perload_icx_libomp_win(cpp_compiler: str) -> None:
         _load_icx_built_in_lib_by_name(cpp_compiler, lib_name)
 
 
+def preload_gcc_libgomp_linux(cflags, ldflags, libs, lib_dir_paths):
+    torch_root = Path(torch.__file__).resolve().parent
+    for d in [torch_root / "lib", torch_root.parent / "torch.libs"]:
+        torch_libgomp = glob.glob(str(d / "libgomp-*.so*"))
+        if not torch_libgomp:
+            continue
+
+        path = Path(torch_libgomp[0]).resolve()
+        ldflags.append(f"L{path.parent}")
+        ldflags.append(f"Wl,-rpath,{path.parent}")
+        libs.append(f":{path.name}")
+
+        log.debug("Prioritizing TORCH libgomp: %s", path)
+        break
+
+    else:
+        # fallback to system gomp
+        libs.append("gomp")
+        log.warning("Falling back to system libgomp")
+
+
 def _get_openmp_args(
     cpp_compiler: str,
 ) -> tuple[list[str], list[str], list[str], list[str], list[str], list[str]]:
@@ -1404,8 +1426,10 @@ def _get_openmp_args(
             elif _is_intel_compiler(cpp_compiler):
                 cflags.append("fiopenmp")
             else:
-                cflags.append("fopenmp")
-                libs.append("gomp")
+                # GCC on Linux
+                # Explicitly control OpenMP linkage and prefer torch libgomp if available
+                preload_gcc_libgomp_linux(cflags, ldflags, libs, lib_dir_paths)
+                cflags += ["fopenmp"]
 
     return cflags, ldflags, include_dir_paths, lib_dir_paths, libs, passthrough_args
 
