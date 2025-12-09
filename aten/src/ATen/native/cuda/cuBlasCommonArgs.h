@@ -181,10 +181,10 @@ struct cublasCommonArgs {
         if (self->dim() == 2) {
           // Bias should match the result's layout
           bias = prepare_matrix_with_layout(*self, transpose_result);
+          bias_ld = (*bias)->stride(transpose_result ? 0 : 1);
         } else {
           // Assuming 1D bias
         }
-        bias_ld = (*bias)->stride(transpose_result ? 0 : 1);
       }
     }
   }
