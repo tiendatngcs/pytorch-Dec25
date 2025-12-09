@@ -97,6 +97,8 @@ struct cublasCommonArgs {
       const Tensor& mat1,
       const Tensor& mat2,
       Tensor& c,
+      const Tensor& self,
+      const Scalar& beta,
       const std::optional<Tensor>& scale_a = std::nullopt,
       const std::optional<Tensor>& scale_b = std::nullopt,
       const std::optional<Tensor>& scale_result = std::nullopt,
@@ -156,6 +158,10 @@ struct cublasCommonArgs {
   int64_t m, n, k;
   int64_t lda, ldb, result_ld;
   c10::MaybeOwned<Tensor> mata, matb, result;
+
+  // Bias
+  std::optional<int64_t> bias_ld;
+  std::optional<c10::MaybeOwned<Tensor>> bias;
 
   // Scale members
   void* scale_mata_ptr = nullptr;
