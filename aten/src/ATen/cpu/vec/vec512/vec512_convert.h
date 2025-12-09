@@ -116,6 +116,17 @@ struct VecConvert<int64_t, 2, float, 1> {
 };
 
 template <>
+struct VecConvert<double, 2, float, 1> {
+  static inline VectorizedN<double, 2> apply(
+      const VectorizedN<float, 1>& src) {
+    at::vec::VectorizedN<double, 2> result;
+    result[0] = _mm512_cvtps_pd(_mm512_castps512_ps256(src[0]));
+    result[1] = _mm512_cvtps_pd(_mm512_extractf32x8_ps(src[0], 1));
+    return result;
+  }
+};
+
+template <>
 struct VecConvert<int32_t, 1, int64_t, 2> {
   static inline VectorizedN<int32_t, 1> apply(
       const VectorizedN<int64_t, 2>& src) {

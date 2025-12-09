@@ -1984,6 +1984,26 @@ class TestLinalg(TestCase):
                     result = torch.linalg.norm(x, ord=ord)
                     self.assertEqual(result, result_n, msg=msg)
 
+    @onlyCPU
+    @dtypes(torch.float32)
+    def test_norm_float32_large_accumulator(self, device, dtype):
+        """
+        Test that CPU L2 norm uses double accumulator for float32.
+
+        Large float32 tensors would saturate when using float32 accumulator.
+        With double accumulator, results scale correctly with tensor size.
+        """
+        value = 100.0
+        size = 100_000_000  # 100M elements
+
+        expected = value * math.sqrt(size)
+        t = torch.full((size,), value, dtype=dtype, device=device)
+        result = torch.linalg.norm(t).item()
+
+        # Result should match expected within 0.1% relative error
+        rel_error = abs(result - expected) / expected
+        self.assertLess(rel_error, 0.001)
+
     # Test degenerate shape results match numpy for linalg.norm vector norms
     @skipCUDAIfNoMagma
     @skipCPUIfNoLapack
