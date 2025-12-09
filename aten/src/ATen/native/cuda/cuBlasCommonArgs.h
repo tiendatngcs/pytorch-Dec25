@@ -57,6 +57,20 @@ c10::MaybeOwned<Tensor> inline prepare_matrix_for_cublas(const Tensor& tensor, b
   }
 }
 
+c10::MaybeOwned<Tensor> inline prepare_matrix_with_layout(const Tensor& t, bool make_row_major_like) {
+  int64_t ld = make_row_major_like ? 0 : 1;
+  IntArrayRef strides = t.strides();
+  IntArrayRef sizes = t.sizes();
+  if (strides[1 - ld] == 1 && strides[ld] >= std::max<int64_t>(1, sizes[1 - ld])) {
+    // Means already complies with being row-/col-major-like
+    return c10::MaybeOwned<Tensor>::borrowed(t);
+  } else {
+    return make_row_major_like
+      ? c10::MaybeOwned<Tensor>::owned(t.clone(at::MemoryFormat::Contiguous))
+      : c10::MaybeOwned<Tensor>::owned(t.mT().clone(at::MemoryFormat::Contiguous).mT());
+  }
+}
+
 } // namespace
 
 /**
@@ -156,33 +170,21 @@ struct cublasCommonArgs {
     if (self.has_value() && !c.is_same(*self)) {
       const bool can_use_bias_in_epilogue = (
           transpose_result // required so that bias properly broadcasts in epilogue
-          && beta.toComplexDouble() == 1 // no scaling for bias in epilogue
+          && (!beta.has_value() || beta->toComplexDouble() == 1.0) // no scaling for bias in epilogue
           && self->is_contiguous()
           && (self->dim() == 1 || self->squeeze().dim() == 1)
-          && self.sizes().back() == m
+          && self->sizes().back() == m
       );
       if (can_use_bias_in_epilogue) {
-        bias = c10::MaybeOwned<Tensor>::borrowed(self);
+        bias = c10::MaybeOwned<Tensor>::borrowed(*self);
       } else {
         if (self->dim() == 2) {
-          bias = [&]() -> c10::MaybeOwned<Tensor> {
-            if (self.is_non_overlapping_and_dense()) {
-              return c10::MaybeOwned<Tensor>::borrowed(self)
-            } else {
-            }
-            if (result->is_contiguous()) {
-              return self.is_contiguous()
-                ? c10::MaybeOwned<Tensor>::borrowed(self)
-                : c10::MaybeOwned<Tensor>::owned(self.clone(at::MemoryFormat::Contiguous));
-            } else {
-              // result must be col-major here
-              return self.mT().is_contiguous()
-                ?
-            }
-          }();
+          // Bias should match the result's layout
+          bias = prepare_matrix_with_layout(*self, transpose_result);
         } else {
           // Assuming 1D bias
         }
+        bias_ld = (*bias)->stride(transpose_result ? 0 : 1);
       }
     }
   }
